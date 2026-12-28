@@ -343,11 +343,12 @@ Type `nvitop --help` for more command options:
 
 ```text
 usage: nvitop [--help] [--version] [--once | --monitor [{auto,full,compact}]]
-              [--interval SEC] [--no-unicode] [--readonly] [--colorful]
-              [--force-color] [--light] [--gpu-util-thresh th1 th2]
-              [--mem-util-thresh th1 th2] [--only INDEX [INDEX ...]]
-              [--only-visible] [--compute] [--only-compute] [--graphics]
-              [--only-graphics] [--user [USERNAME ...]] [--pid PID [PID ...]]
+              [--interval SEC] [--no-unicode] [--readonly] [--gpu-names FILE]
+              [--colorful] [--force-color] [--light]
+              [--gpu-util-thresh th1 th2] [--mem-util-thresh th1 th2]
+              [--only INDEX [INDEX ...]] [--only-visible] [--compute]
+              [--only-compute] [--graphics] [--only-graphics]
+              [--user [USERNAME ...]] [--pid PID [PID ...]]
 
 An interactive NVIDIA-GPU process viewer.
 
@@ -364,6 +365,9 @@ options:
                         Use ASCII characters only, which is useful for terminals without Unicode support.
   --readonly            Disable all system and process changing features (e.g., terminating processes).
                         Set variable `NVITOP_MONITOR_MODE="readonly"` for convenience.
+  --gpu-names FILE      Path to a JSON file with custom GPU display names (or `NVITOP_GPU_NAMES`).
+                        Display names fit the 19-character name column; longer template results are
+                        shortened from the end.
 
 coloring:
   --colorful            Use gradient colors to get spectrum-like bar charts.
@@ -406,6 +410,7 @@ process filtering:
 | `NVITOP_MONITOR_MODE`                  | The default display mode (a comma-separated string) | `auto` / `full` / `compact`<br>`plain` / `colorful`<br>`dark` / `light`<br>`readonly` (disables process-mutating shortcuts) | `auto,plain,dark` |
 | `NVITOP_GPU_UTILIZATION_THRESHOLDS`    | Thresholds of GPU utilization                       | `10,75` , `1,99`, ...                                                                                                       | `10,75`           |
 | `NVITOP_MEMORY_UTILIZATION_THRESHOLDS` | Thresholds of GPU memory percent                    | `10,80` , `1,99`, ...                                                                                                       | `10,80`           |
+| `NVITOP_GPU_NAMES`                    | Path to a JSON file with custom GPU display names   | Path to a JSON configuration file                                                                                            | (see below)       |
 | `LOGLEVEL`                             | Log level for log messages                          | `DEBUG` , `INFO`, `WARNING`, ...                                                                                            | `WARNING`         |
 
 For example:
@@ -433,6 +438,70 @@ echo 'set -gx NVITOP_MONITOR_MODE "full"' >> ~/.config/fish/config.fish
 # For PowerShell
 '$Env:NVITOP_MONITOR_MODE = "full"' >> $PROFILE.CurrentUserAllHosts
 ```
+
+#### Custom GPU Display Names
+
+`nvitop` shows the NVML product name for each GPU in the device panel. A JSON
+configuration file can assign custom display names keyed by the immutable NVML
+GPU UUID (not the NVML index, which depends on enumeration order). Names appear
+in the device panel of `--once` and full monitor mode; compact mode has no name
+column.
+
+The default configuration path is `${XDG_CONFIG_HOME:-~/.config}/nvitop/gpu-names.json`.
+Use `--gpu-names FILE` or `NVITOP_GPU_NAMES=FILE` to select another file;
+`--gpu-names` takes precedence over the environment variable. If the default
+file does not exist, stock names are kept. A missing or malformed explicitly
+selected config, and a malformed default config, are reported while `nvitop`
+falls back to stock names.
+
+Example configuration:
+
+```json
+{
+  "template": "{id} - {model}{link}",
+  "gpus": {
+    "GPU-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": "g1",
+    "GPU-11111111-2222-3333-4444-555555555555": {
+      "id": "g2",
+      "name": "g2-custom"
+    },
+    "GPU-66666666-7777-8888-9999-aaaaaaaaaaaa": {
+      "name": "debug-gpu"
+    }
+  }
+}
+```
+
+Each `gpus` key is an NVML GPU UUID. A string value is an identifier rendered
+through the template. An object value can have `id` (rendered through the
+template) or `name` (an explicit display name); if both are given, `name`
+wins. An explicit `name` must be at most 19 display columns wide. GPUs without
+an entry keep stock names. Matching applies to physical GPUs only; MIG
+instances keep stock names.
+
+Template fields:
+
+| Field | Meaning |
+|---|---|
+| `{id}` | Configured identifier |
+| `{uuid}` | NVML GPU UUID |
+| `{index}` | NVML GPU index |
+| `{name}` | Raw NVML product name |
+| `{model}` | NVML product name without leading `NVIDIA` / `GeForce` |
+| `{bus_id}` | NVML PCI bus ID |
+| `{link_width}` | Current negotiated PCIe link width, or empty when unavailable |
+| `{link_gen}` | Current negotiated PCIe link generation, or empty when unavailable |
+| `{link_speed}` | Current PCIe link speed in GT/s PCIe (from NVML Mbps), or empty |
+| `{link}` | ` x16` when the PCIe link width is available; empty otherwise |
+| `{pcie}` | `x16 Gen3` when width and generation are available; otherwise empty |
+
+The default template is `{id} - {model}{link}`. PCIe link values are queried
+live from NVML when the template references a PCIe field. Template results are
+limited to the 19-character device name column; longer results are shortened
+from the end with `..` so the identifier prefix stays visible. The template
+and explicit names are validated at load time; unknown template fields,
+unknown keys, malformed JSON and oversized explicit names fall back to stock
+names after reporting the configuration problem.
 
 #### Keybindings for Monitor Mode
 

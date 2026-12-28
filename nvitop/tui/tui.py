@@ -34,6 +34,8 @@ from nvitop.tui.screens import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
+    from nvitop.gpu_names import GpuNameConfig
+
 
 __all__ = ['TUI', 'MonitorMode']
 
@@ -53,6 +55,7 @@ class TUI(DisplayableContainer[Union[BaseScreen, MessageBox]]):  # pylint: disab
         interval: float | None = None,
         readonly: bool = False,
         win: curses.window | None = None,
+        display_names: GpuNameConfig | None = None,
     ) -> None:
         super().__init__(win, root=self)
 
@@ -74,6 +77,7 @@ class TUI(DisplayableContainer[Union[BaseScreen, MessageBox]]):  # pylint: disab
             mode=mode,
             win=win,
             root=self,
+            display_names=display_names,
         )
         self.main_screen.visible = True
         self.main_screen.focused = False

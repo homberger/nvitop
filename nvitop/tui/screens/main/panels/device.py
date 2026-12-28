@@ -27,6 +27,7 @@ from nvitop.version import __version__
 if TYPE_CHECKING:
     import curses
 
+    from nvitop.gpu_names import GpuNameConfig
     from nvitop.tui.tui import TUI
 
 
@@ -37,16 +38,19 @@ class DevicePanel(BasePanel):  # pylint: disable=too-many-instance-attributes
     NAME: ClassVar[str] = 'device'
     SNAPSHOT_INTERVAL: ClassVar[float] = 0.5
 
+    # pylint: disable-next=too-many-arguments
     def __init__(
         self,
         devices: list[Device],
         compact: bool,
         win: curses.window | None,
         root: TUI,
+        display_names: GpuNameConfig | None = None,
     ) -> None:
         super().__init__(win, root)
 
         self.devices: list[Device] = devices
+        self.display_names: GpuNameConfig | None = display_names
         self.device_count: int = len(self.devices)
 
         self.all_devices: list[Device | MigDevice] = []
@@ -181,33 +185,66 @@ class DevicePanel(BasePanel):  # pylint: disable=too-many-instance-attributes
     def take_snapshots(self) -> list[Snapshot]:
         snapshots = [device.as_snapshot() for device in self.all_devices]
 
-        for device in snapshots:
-            if device.name.startswith('NVIDIA '):
-                device.name = device.name.replace('NVIDIA ', '', 1)
-            if device.is_mig_device:
-                device.name = device.name.rpartition(' ')[-1]
-                if device.bar1_memory_percent is not NA:
-                    device.bar1_memory_percent = round(device.bar1_memory_percent)
-                    device.bar1_memory_percent_string = (
+        for index, snapshot in enumerate(snapshots):
+            raw_name = snapshot.name
+            if snapshot.is_mig_device:
+                name = (
+                    raw_name.replace('NVIDIA ', '', 1)
+                    if raw_name.startswith('NVIDIA ')
+                    else raw_name
+                )
+                snapshot.name = name.rpartition(' ')[-1]
+                if snapshot.bar1_memory_percent is not NA:
+                    snapshot.bar1_memory_percent = round(snapshot.bar1_memory_percent)
+                    snapshot.bar1_memory_percent_string = (
                         'MAX'
-                        if device.bar1_memory_percent >= 100
-                        else f'{round(device.bar1_memory_percent)}%'
+                        if snapshot.bar1_memory_percent >= 100
+                        else f'{round(snapshot.bar1_memory_percent)}%'
                     )
             else:
-                device.name = cut_string(device.name, maxlen=19, padstr='..', align='right')
-                device.current_driver_model = device.current_driver_model.replace('WDM', 'TCC')
-                device.display_active = device.display_active.replace('Enabled', 'On').replace(
+                custom_name = None
+                if (
+                    self.display_names is not None
+                    and isinstance(raw_name, str)
+                    and not raw_name.startswith('ERROR:')
+                ):
+                    device = self.all_devices[index]
+                    uuid = device.uuid()
+                    if isinstance(uuid, str):
+                        entry = self.display_names.entry_for(uuid)
+                        if entry is not None:
+                            custom_name = self.display_names.display_name(
+                                entry,
+                                device,
+                                snapshot,
+                            )
+
+                if custom_name is not None:
+                    snapshot.name = custom_name
+                else:
+                    name = (
+                        raw_name.replace('NVIDIA ', '', 1)
+                        if raw_name.startswith('NVIDIA ')
+                        else raw_name
+                    )
+                    snapshot.name = cut_string(name, maxlen=19, padstr='..', align='right')
+
+                snapshot.current_driver_model = snapshot.current_driver_model.replace('WDM', 'TCC')
+                snapshot.display_active = snapshot.display_active.replace('Enabled', 'On').replace(
                     'Disabled',
                     'Off',
                 )
-                device.persistence_mode = device.persistence_mode.replace('Enabled', 'On').replace(
+                snapshot.persistence_mode = snapshot.persistence_mode.replace(
+                    'Enabled',
+                    'On',
+                ).replace(
                     'Disabled',
                     'Off',
                 )
-                device.mig_mode = device.mig_mode.replace('N/A', 'N/A ')
-                device.compute_mode = device.compute_mode.replace('Exclusive', 'E.')
-                if device.fan_speed is not NA and device.fan_speed >= 100:
-                    device.fan_speed_string = 'MAX'
+                snapshot.mig_mode = snapshot.mig_mode.replace('N/A', 'N/A ')
+                snapshot.compute_mode = snapshot.compute_mode.replace('Exclusive', 'E.')
+                if snapshot.fan_speed is not NA and snapshot.fan_speed >= 100:
+                    snapshot.fan_speed_string = 'MAX'
 
         with self.snapshot_lock:
             self._snapshot_buffer = snapshots

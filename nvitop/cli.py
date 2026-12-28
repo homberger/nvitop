@@ -11,6 +11,7 @@ import sys
 import textwrap
 
 from nvitop.api import HostProcess, libnvml
+from nvitop.gpu_names import GpuNameConfigError, default_config_path, load_gpu_name_config
 from nvitop.tui import TUI, USERNAME, Device, colored, libcurses, set_color, setlocale_utf8
 from nvitop.version import __version__
 
@@ -110,6 +111,18 @@ def parse_arguments() -> argparse.Namespace:
         help=(
             'Disable all system and process changing features (e.g., terminating processes).\n'
             'Set variable `NVITOP_MONITOR_MODE="readonly"` for convenience.'
+        ),
+    )
+    parser.add_argument(
+        '--gpu-names',
+        dest='gpu_names',
+        type=str,
+        default=None,
+        metavar='FILE',
+        help=(
+            'Path to a JSON file with custom GPU display names (or `NVITOP_GPU_NAMES`).\n'
+            'Display names fit the 19-character name column; longer template results are\n'
+            'shortened from the end.'
         ),
     )
 
@@ -309,6 +322,24 @@ def main() -> int:
     if not setlocale_utf8():
         args.no_unicode = True
 
+    gpu_names_path = args.gpu_names
+    if gpu_names_path is None:
+        gpu_names_path = os.environ.get('NVITOP_GPU_NAMES') or None
+    explicit_gpu_names_path = gpu_names_path is not None
+    if gpu_names_path is None:
+        gpu_names_path = default_config_path()
+    display_names = None
+    try:
+        display_names = load_gpu_name_config(gpu_names_path)
+    except FileNotFoundError:
+        if explicit_gpu_names_path:
+            messages.append(
+                f'ERROR: GPU display names config file {gpu_names_path!r} does not exist.',
+            )
+    except GpuNameConfigError as ex:
+        prefix = 'ERROR' if explicit_gpu_names_path else 'WARNING'
+        messages.append(f'{prefix}: Cannot load GPU display names config: {ex}')
+
     try:
         device_count = Device.count()
     except libnvml.NVMLError_LibraryNotFound:
@@ -370,6 +401,7 @@ def main() -> int:
                     interval=args.interval,
                     readonly=args.readonly,
                     win=win,
+                    display_names=display_names,
                 )
                 tui.loop()
         except curses.error as ex:
@@ -378,7 +410,13 @@ def main() -> int:
             messages.append(f'ERROR: Failed to initialize `curses` ({ex})')
 
     if tui is None:
-        tui = TUI(devices, filters, no_unicode=args.no_unicode, readonly=args.readonly)
+        tui = TUI(
+            devices,
+            filters,
+            no_unicode=args.no_unicode,
+            readonly=args.readonly,
+            display_names=display_names,
+        )
         if not sys.stdout.isatty():
             parent = HostProcess().parent()
             if parent is not None:

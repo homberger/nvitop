@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     import curses
     from collections.abc import Callable, Iterable
 
+    from nvitop.gpu_names import GpuNameConfig
     from nvitop.tui.tui import TUI, MonitorMode
 
 
@@ -49,6 +50,7 @@ class MainScreen(BaseSelectableScreen):  # pylint: disable=too-many-instance-att
         mode: MonitorMode,
         win: curses.window | None,
         root: TUI,
+        display_names: GpuNameConfig | None = None,
     ) -> None:
         super().__init__(win, root)
 
@@ -69,6 +71,7 @@ class MainScreen(BaseSelectableScreen):  # pylint: disable=too-many-instance-att
             compact,
             win=win,
             root=root,
+            display_names=display_names,
         )
         self.device_panel.focused = False
         self.add_child(self.device_panel)

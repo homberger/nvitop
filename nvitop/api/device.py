@@ -1638,6 +1638,36 @@ class Device:  # pylint: disable=too-many-instance-attributes,too-many-public-me
             return f'{bytes2human(rx * 1024)}/s'
         return NA
 
+    def pcie_link_width(self) -> int | NaType:
+        """The PCIe link width currently negotiated for the device.
+
+        Returns: Union[int, NaType]
+            The PCIe link width, or :const:`nvitop.NA` when not applicable.
+        """
+        if self._handle is not None:
+            return libnvml.nvmlQuery('nvmlDeviceGetCurrPcieLinkWidth', self._handle)
+        return NA
+
+    def pcie_link_generation(self) -> int | NaType:
+        """The PCIe link generation currently negotiated for the device.
+
+        Returns: Union[int, NaType]
+            The PCIe link generation, or :const:`nvitop.NA` when not applicable.
+        """
+        if self._handle is not None:
+            return libnvml.nvmlQuery('nvmlDeviceGetCurrPcieLinkGeneration', self._handle)
+        return NA
+
+    def pcie_link_speed(self) -> int | NaType:  # in Mbps
+        """The PCIe link speed currently negotiated for the device, in Mbps.
+
+        Returns: Union[int, NaType]
+            The PCIe link speed in Mbps, or :const:`nvitop.NA` when not applicable.
+        """
+        if self._handle is not None:
+            return libnvml.nvmlQuery('nvmlDeviceGetPcieSpeed', self._handle)
+        return NA
+
     def nvlink_link_count(self) -> int:
         """The number of NVLinks that the GPU has.
 
