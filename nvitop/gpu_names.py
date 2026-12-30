@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import os
 import string
-from typing import Any
+from typing import Any, NamedTuple
 
 from nvitop.tui.library.utils import cut_string
 from nvitop.tui.library.widestring import WideString
@@ -67,13 +67,11 @@ class GpuNameConfigError(ValueError):
     """Raised when a GPU display name configuration file is malformed."""
 
 
-class GpuNameEntry:
+class GpuNameEntry(NamedTuple):
     """A configured GPU identifier and/or explicit display name."""
 
-    def __init__(self, identifier: str | None = None, name: str | None = None) -> None:
-        """Create an entry with a configured identifier and/or display name."""
-        self.identifier = identifier
-        self.name = name
+    identifier: str | None = None
+    name: str | None = None
 
 
 class GpuNameConfig:
